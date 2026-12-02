@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Les films dont vous êtes le héros</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: ludique, affiche de cinéma. IDEA: un générique de film où votre prénom passe à l'écran.
+   PICTURE: la liste des films, chaque ligne comme un carton de générique. COLOUR: noir salle, jaune marquise, blanc.
+   TYPE: Bebas Neue pour les titres, Inter pour le texte. LAYOUT: une colonne, champ en haut, résultats dessous. */
+:root{color-scheme:light dark;--bg:light-dark(#111014,#0b0a0d);--ink:#f5f1e8;--mut:#b9b2a3;--acc:#ffc94a;--card:light-dark(#1c1a21,#17151b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,5vw,64px) max(5vw,16px);max-width:900px;margin:0 auto}
+h1{font:400 clamp(38px,7vw,64px)/1.02 "Bebas Neue",Impact,sans-serif;letter-spacing:.01em;margin:0 0 8px;color:var(--acc);text-wrap:balance}
+p.sous{margin:0 0 24px;color:var(--mut)}
+form{display:flex;gap:10px;flex-wrap:wrap}
+input{flex:1 1 240px;font:inherit;font-size:18px;padding:12px 14px;border-radius:10px;border:2px solid #3a3642;background:#0006;color:var(--ink)}
+input:focus,button:focus{outline:3px solid var(--acc);outline-offset:2px}
+button{font:600 16px Inter,sans-serif;padding:12px 20px;min-height:48px;border:0;border-radius:10px;background:var(--acc);color:#1a1405;cursor:pointer}
+#etat{margin:18px 0 0;color:var(--mut);min-height:1.5em}
+ol{list-style:none;margin:16px 0 0;padding:0;display:grid;gap:10px}
+li{background:var(--card);border-left:4px solid var(--acc);border-radius:8px;padding:12px 16px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 16px}
+.t{font:400 24px/1.1 "Bebas Neue",Impact,sans-serif;letter-spacing:.02em}
+.a{color:var(--mut);font-size:14px;white-space:nowrap;text-align:right}
+.r{grid-column:1/-1;font-size:15px}.r b{color:var(--acc);font-weight:600}
+footer{color:var(--mut);font-size:13px;margin-top:28px}
+@media(prefers-reduced-motion:no-preference){li{animation:in .35s ease both}@keyframes in{from{opacity:0;transform:translateY(6px)}}}
+</style></head><body>
+<main class="band">
+<h1>Les films dont vous êtes le héros</h1>
+<p class="sous">Tapez votre prénom : voici les films où l'un des 10 premiers rôles porte votre nom.</p>
+<form id="f"><input id="nom" autocomplete="off" maxlength="40" aria-label="Prénom"><button>Chercher</button></form>
+<p id="etat"></p>
+<ol id="res"></ol>
+<footer>Longs métrages TMDB sortis de 2000 à 2025 ayant au moins 100 votes IMDb (82 212 films), classés par nombre de votes IMDb.<br>This product uses the TMDB API but is not endorsed or certified by TMDB. Information courtesy of IMDb (https://www.imdb.com). Used with permission.</footer>
+</main>
+<script>
+{
+// À remplir avec les valeurs du projet Supabase (Project Settings → API). La clé « anon » est publique par conception ;
+// ne JAMAIS mettre ici la clé service_role.
+const SUPABASE_URL="https://qektjfevmpnofcxspfgp.supabase.co";
+const SUPABASE_ANON="sb_publishable_S77EIfGrd2c9nroOEbz69w_V1o3lHAF";
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const norm=s=>s.normalize("NFD").replace(/\p{M}/gu,"").toLowerCase().replace(/[^\p{L}\p{N}' -]/gu,"").replace(/\s+/g," ").trim();
+async function chercher(){
+  const n=norm($("nom").value), nomAff=$("nom").value.trim();
+  $("res").innerHTML="";
+  if(n.length<2){$("etat").textContent="Tapez au moins deux lettres.";return;}
+  $("etat").textContent="Recherche en cours…";
+  try{
+    const r=await fetch(SUPABASE_URL+"/rest/v1/rpc/recherche",{method:"POST",
+      headers:{"Content-Type":"application/json","apikey":SUPABASE_ANON},
+      body:JSON.stringify({nom:n})});
+    if(!r.ok)throw new Error("HTTP "+r.status);
+    const rows=await r.json();
+    if(!rows.length){$("etat").textContent=`Aucun héros nommé « ${nomAff} » dans les premiers rôles. Essayez une autre orthographe.`;return;}
+    $("etat").textContent=`${rows.length} film${rows.length>1?"s":""} pour « ${nomAff} »${rows.length===30?" (les 30 plus connus)":""}.`;
+    $("res").innerHTML=rows.map(x=>`<li><span class="t">${esc(x.titre)}</span><span class="a">${esc(x.annee)}${x.note_imdb?` · IMDb ${esc(x.note_imdb)}`:""}</span><span class="r">Vous êtes <b>${esc(x.personnage)}</b>, joué par ${esc(x.personne)}</span></li>`).join("");
+  }catch(e){$("etat").textContent="La recherche a échoué ("+String(e&&e.message||e).slice(0,120)+"). Réessayez dans un instant.";}
+}
+$("f").addEventListener("submit",ev=>{ev.preventDefault();chercher();});
+}
+</script>
+</body></html>
